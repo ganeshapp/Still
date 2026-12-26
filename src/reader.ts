@@ -139,6 +139,9 @@ export class Reader {
   private article: Article | null = null;
   private progressTimer = 0;
   private lastProgress = 0;
+  // While a frame loads, keep its target across cache and appearance updates.
+  // null means resume by progress, undefined means the frame has settled.
+  private restorePoint?: Position | null;
   private generation = 0;
   private fullVersion = true;
   private translation?: TranslationView;
@@ -179,6 +182,7 @@ export class Reader {
     if (!this.article) return;
     this.flush();
     this.article = null;
+    this.restorePoint = undefined;
     this.translation = undefined;
     this.layout = undefined;
     this.source = "";
@@ -232,9 +236,12 @@ export class Reader {
       }
       return;
     }
-    const current = sameArticle && this.layout && this.iframe.contentDocument?.defaultView
-      ? position(this.iframe.contentDocument)
-      : null;
+    if (!sameArticle) {
+      this.restorePoint = null;
+    } else if (this.restorePoint === undefined) {
+      const doc = this.iframe.contentDocument;
+      this.restorePoint = this.layout && doc?.defaultView ? position(doc) : null;
+    }
     if (this.article?.id !== article.id) this.flush();
     this.source = content;
     this.appearance = appearance;
@@ -291,7 +298,7 @@ export class Reader {
       this.layout = new ArticleTranslation(title, body);
       this.layout.apply(this.translation);
       win.addEventListener("scroll", () => {
-        if (generation !== this.generation) return;
+        if (generation !== this.generation || this.restorePoint !== undefined) return;
         const max = doc.documentElement.scrollHeight - win.innerHeight;
         this.lastProgress = max > 0 ? Math.min(1, Math.max(0, win.scrollY / max)) : 0;
         window.clearTimeout(this.progressTimer);
@@ -302,7 +309,8 @@ export class Reader {
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
           if (generation !== this.generation) return;
-          restore(doc, current, this.lastProgress);
+          restore(doc, this.restorePoint ?? null, this.lastProgress);
+          this.restorePoint = undefined;
         })
       );
     };

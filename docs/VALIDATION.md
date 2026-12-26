@@ -12,7 +12,7 @@ Tested on the development Mac (Apple silicon). The shipped bundle targets macOS 
 ## Link handling and appearance in 1.2.1
 
 - On macOS WebKit the reader in 1.2.0 suppressed event handlers attached to the sandboxed document, including the link handler. The three destinations from Susam Pal’s post remained valid in the feed. The new native regression suite failed on that release and passed on the fix.
-- The [link checks](../tests/reader_links.js) cover 27 assertions including nested links, Return, Command-click, middle-click, retained scroll position, footnotes, invalid addresses and blocking publisher scripts. The host uses a callback to observe navigation requests without opening the developer’s browser.
+- The [link checks](../tests/reader_links.js) cover 28 assertions including nested links, Return, Command-click, middle-click, retained scroll position, cached article restoration, footnotes, invalid addresses and blocking publisher scripts. The host uses a callback to observe navigation requests without opening the developer’s browser.
 - The complete interface suite exercises all five palettes in standard light and compact dark windows. It checks the visible color of links and surfaces, settings persistence through the test bridge, the type preview, reading position, and the `open_external` command for article, translated and toolbar links. All 206 interface assertions passed with simulated native replies.
 - The separate reader tests passed 25 translation assertions and 29 math assertions. These include checks for active content restrictions after the frame change.
 

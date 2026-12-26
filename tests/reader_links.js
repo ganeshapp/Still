@@ -192,6 +192,22 @@ try {
     y > 0 && frame.contentDocument === doc && Math.abs(win.scrollY - y) < 2,
     win.scrollY,
   );
+  // A cached version may replace the initial frame before the first paint.
+  // Its placeholder scroll position must not overwrite the saved fraction.
+  const resumed = { ...article, id: 18, reading_progress: 0.36 };
+  reader.render(resumed, {});
+  frame.addEventListener("load", () => {
+    const cached = { ...resumed, content: resumed.content + '<p id="cached">Cached</p>' };
+    queueMicrotask(() => reader.render(cached, {}, true, true));
+  }, { once: true });
+  check(
+    "A cached article arriving during startup preserves saved progress",
+    await until(() => {
+      const d = frame.contentDocument, w = frame.contentWindow;
+      return d?.getElementById("cached") &&
+        Math.abs(w.scrollY / (d.documentElement.scrollHeight - w.innerHeight) - 0.36) < 0.003;
+    }),
+  );
   report();
 } catch (error) {
   report(String(error) + "\n" + error.stack);
