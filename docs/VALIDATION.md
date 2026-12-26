@@ -75,6 +75,8 @@ Inspection found and prompted fixes for read-indicator accessibility and native 
 
 ## Distribution
 
-The release bundle and installed copy of Still 1.2.0 both pass `codesign --verify --deep --strict`. The app is approximately 18 MiB. The native engine uses system libraries and has no runtime dependency on translation frameworks, Homebrew or Python. The two packs are separate downloads. Both engine and model notices ship in the bundle. `Still-1.2.0-Apple-Silicon.dmg` is 7.75 MiB and passes `hdiutil verify`.
+The public disk image `Still-1.2.0-Apple-Silicon.dmg` is 7.82 MiB and passes `hdiutil verify`. The app is approximately 18 MiB. The native engine uses system libraries and has no runtime dependency on translation frameworks, Homebrew or Python. The two packs are separate downloads. The bundle contains the MIT license, the KaTeX license, and engine and model notices. The DMG includes the Rust dependency notices.
+
+The public DMG was mounted read-only. The app inside passed `codesign --verify --deep --strict` and matched the packaged executable byte for byte. Running the isolated translation test directly from the mounted image covered 137 Chinese fragments in 17.30 seconds and three Korean fragments in 1.53 seconds. Both SQLite integrity checks passed.
 
 The release is a local ad-hoc-signed Apple silicon build. Developer ID signing, Apple notarization, and Intel hardware testing remain external release steps for wider distribution. No Apple Developer identity was available on this Mac. No subscriptions or fixture content are embedded in the application.
