@@ -1,0 +1,16 @@
+{
+  "tasks": {
+    "check": "deno check src/main.ts scripts/build.ts scripts/package.ts",
+    "build": "deno run -A scripts/build.ts",
+    "dev": "deno task build && cargo tauri dev",
+    "app": "deno run -A scripts/package.ts",
+    "dmg": "deno run -A scripts/package.ts --dmg",
+    "test": "deno task check && deno task build && deno test tests/math_test.ts && cargo test --locked --manifest-path src-tauri/Cargo.toml"
+  },
+  "compilerOptions": {
+    "lib": ["dom", "dom.iterable", "deno.ns", "esnext"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true
+  },
+  "fmt": { "lineWidth": 100, "indentWidth": 2 }
+}

@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Still reader translation checks</title>
+  <style>
+    body { margin: 0; background: #f6f6f2; color: #36543a; font: 14px -apple-system, sans-serif }
+    #status { padding: 14px; border-bottom: 1px solid #d9dfd7 }
+    .article-frame { display:block; width:100%; height:calc(100vh - 47px); border:0 }
+  </style>
+</head>
+<body>
+  <div id="status">Testing translation in the native reader…</div>
+  <div id="reader"></div>
+  <script type="module">
+    // This test uses fixed local translation results to exercise the DOM and
+    // reader state. It neither invokes Apple's translation service nor opens a library.
+    const checks = [];
+    const frameContainer = document.querySelector("#reader");
+    const status = document.querySelector("#status");
+    const settings = { "ui.font_size": "19", "ui.font": "serif" };
+    const layout = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    function check(name, condition, actual) {
+      checks.push({ name, ok: Boolean(condition), ...(condition ? {} : { actual: String(actual) }) });
+    }
+    function report(error = "") {
+      const ok = !error && checks.every(check => check.ok);
+      const result = { type: "report", ok, checks, error };
+      status.textContent = ok ? checks.length + " checks passed · Bilingual preview" :
+        error || checks.filter(check => !check.ok).map(check => check.name).join(", ");
+      window.webkit?.messageHandlers.stillMath.postMessage(result);
+      console.log(JSON.stringify(result));
+    }
+    try {
+      const { Reader, articleTexts } = await import("../dist/reader.js");
+      const article = {
+        id: 1, feed_id: 1, feed_title: "技术周刊", author: "Lin", title: "离线阅读",
+        published_at: "2026-11-01", reading_progress: 0, content: "<p>简短摘要。</p>",
+        full_content: [
+          '<h2 id="heading">今天的工具</h2>',
+          '<p id="linked">请阅读<a href="https://example.org/guide" id="guide">使用说明</a>了解详情。</p>',
+          '<p id="korean">인터넷 연결 없이도 기사를 읽을 수 있습니다.</p>',
+          '<p id="inline">使用<code>RUST_LOG</code>查看日志。</p>',
+          '<div id="bare">第一行。<p>第二行。</p>第三行。</div>',
+          '<p id="math">圆的面积是 \\(\\pi r^2\\)。</p><p>\\[\\frac{1}{2}\\]</p>',
+          '<p id="address">联系 test@example.org 或 https://example.org。</p>',
+          '<p id="security">这是一段文本。</p>',
+          '<figure><img src="https://example.org/image.png" alt="Still"><figcaption>本地图片。</figcaption></figure>',
+          '<pre>function hello() { return "不要翻译"; }</pre>',
+          '<blockquote><em>作者说。</em></blockquote><ul><li>第一行。</li><li>第二行。</li></ul>',
+          '<table><tbody><tr><th>标题</th><td>单元格</td></tr></tbody></table>',
+          '<p translate="no">保留原文</p><p>尚未翻译。</p>',
+          ...Array.from({length:60}, (_,i) => '<p id="para-' + i + '">文章中的段落' + i + '。</p>'),
+        ].join(""),
+      };
+      const values = new Map([
+        ["离线阅读", "Reading offline"], ["今天的工具", "Today’s tools"],
+        ["请阅读", "Read the"], ["使用说明", "instructions"], ["了解详情。", "for details."],
+        ["인터넷 연결 없이도 기사를 읽을 수 있습니다.", "You can read articles even without an internet connection."],
+        ["使用", "Use"], ["查看日志。", "to view logs."],
+        ["第一行。", "First line."], ["第二行。", "Second line."], ["第三行。", "Third line."],
+        ["圆的面积是", "The area of a circle is"], ["本地图片。", "A local image."],
+        ["作者说。", "The author said."], ["标题", "Heading"], ["单元格", "Cell"],
+        ["这是一段文本。", '<img src="javascript:bad" onerror="bad()"> $& $1'],
+        ["联系", "Contact"], ["或", "or"], ["简短摘要。", "A short summary."],
+        ...Array.from({length:60}, (_,i) => ["文章中的段落" + i + "。",
+          "An article paragraph rendered in another language, with a longer translated line of text. " + i]),
+      ]);
+      const view = mode => ({ mode, values, target: "en" });
+      const reader = new Reader(frameContainer, {onProgress() {},onLink() {},onKey() {}});
+      const frame = frameContainer.querySelector("iframe");
+      document.documentElement.dataset.theme = new URLSearchParams(location.search).get("theme") || "light";
+      const doc = () => frame.contentDocument;
+      const text = selector => doc().querySelector(selector)?.textContent;
+      async function load(render) {
+        await new Promise((resolve, reject) => {
+          const timeout = setTimeout(() => reject(new Error("Reader load timeout")), 5000);
+          frame.addEventListener("load", () => { clearTimeout(timeout); resolve(); }, { once: true });
+          render();
+        });
+        await layout();
+        await layout();
+      }
+      const texts = articleTexts(article, true);
+      check("Chinese and Korean title/body are collected", texts.includes(article.title) && texts.includes("请阅读") &&
+        texts.includes("使用说明") && texts.includes("인터넷 연결 없이도 기사를 읽을 수 있습니다."), texts);
+      check("Deduplicates repeated text", texts.filter(key => key === "第一行。").length === 1);
+      check("Excludes code, math, addresses, excluded text and media", !texts.some(key =>
+        /RUST_LOG|不要翻译|[\\@]|https?:|保留原文|Still/.test(key)), texts);
+      check("Feed and full versions stay independent", articleTexts(article, false).join("|") === "离线阅读|简短摘要。");
+      const longValue = "长".repeat(1599) + "📖" + "短".repeat(3200) + "。";
+      const longTexts = articleTexts({ ...article, content: "<p>" + longValue + "</p>" }, false).slice(1);
+      check("Chunk limit preserves Unicode", longTexts.every(t => t.length <= 1600 && !/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/.test(t)));
+      await load(() => reader.render(article, settings, true, false, view("original")));
+      const page = doc();
+      const initial = page.querySelector("article").innerHTML;
+      check("Original has no translation rows", !page.querySelector(".still-parallel"));
+      reader.render(article, settings, true, true, {
+        mode: "translated", target: "en", values: new Map([[article.title, "Reading offline"]]),
+      });
+      check("Partial result keeps untranslated prose in place", text("header h1") === "Reading offline" &&
+        text("#linked") === "请阅读使用说明了解详情。", text("#linked"));
+      frame.contentWindow.scrollTo(0, page.querySelector("#para-25").offsetTop - 11);
+      await layout();
+      const rect = () => doc().querySelector("#para-25").getBoundingClientRect().top;
+      const before = rect();
+      reader.render(article, settings, true, true, view("translated"));
+      await layout();
+      check("Batch updates preserve document and current paragraph", doc() === page && Math.abs(rect() - before) < 2, rect() + "/" + before);
+      check("Translated link retains URL and natural word boundaries", text("#linked") === "Read the instructions for details." &&
+        page.querySelector("#guide").href === "https://example.org/guide", text("#linked"));
+      check("Inline code intact", text("#inline") === "Use RUST_LOG to view logs.", text("#inline"));
+      check("Math survives", page.querySelectorAll("article math").length === 2 && !!page.querySelector("mfrac"));
+      check("Raw translation remains inert text", text("#security") === values.get("这是一段文本。") &&
+        !page.querySelector("#security img,article script,article [onerror]"), text("#security"));
+      check("Block and inline structure survive", text("blockquote em") === "The author said." &&
+        text("tr td") === "Cell" && text("figcaption") === "A local image." && text("#bare") === "First line.Second line.Third line.", text("#bare"));
+      check("Protected literal content remains unmodified", text("pre")?.includes("不要翻译") && text("[translate=no]") === "保留原文");
+      check("Reader remains sandboxed", !frame.sandbox.contains("allow-scripts") &&
+        !page.querySelector("img[src]") && page.querySelector("meta[http-equiv]").content.includes("script-src 'none'"));
+      reader.render(article, settings, true, true, view("bilingual"));
+      await layout();
+      check("Bilingual preserves current paragraph", Math.abs(rect() - before) < 2, rect() + "/" + before);
+      check("Korean original followed by translation", text("#korean") === "인터넷 연결 없이도 기사를 읽을 수 있습니다.You can read articles even without an internet connection.", text("#korean"));
+      check("Bilingual heading, link, and media parity", text("header h1 .still-parallel") === "Reading offline" &&
+        page.querySelectorAll("#guide").length === 1 && page.querySelectorAll("#linked a").length === 2 &&
+        page.querySelectorAll("figure img").length === 1 && page.querySelectorAll(".still-math-display").length === 1);
+      check("Nested blocks use separate rows", page.querySelectorAll("#bare .still-parallel").length === 3);
+      check("Missing results do not duplicate untranslated text", !page.querySelector("[translate=no] .still-parallel") &&
+        !Array.from(page.querySelectorAll(".still-parallel")).some(el => el.textContent.includes("尚未翻译。")));
+      reader.render(article, settings, true, true, view("original"));
+      check("Returning to original exactly restores article DOM", page.querySelector("article").innerHTML === initial);
+      reader.render(article, settings, true, true, view("bilingual"));
+      settings["ui.font_size"] = "21";
+      await load(() => reader.rerender(settings));
+      check("Typography change preserves translation and position", !!doc().querySelector("#korean .still-parallel") && Math.abs(rect() - before) < 2, rect() + "/" + before);
+      await load(() => reader.render(article, settings, false, false, view("translated")));
+      check("Switch to feed translates correct source", text("article") === "A short summary.");
+      await load(() => reader.render(article, settings, true, false, view("bilingual")));
+      check("Full view restored", !!doc().querySelector("#linked .still-parallel"));
+      report();
+    } catch (error) {
+      report(String(error) + "\n" + error.stack);
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,87 @@
+{
+  "source": "https://susam.net/msc-maths.html",
+  "retrieved": "2026-12-12",
+  "description": "Formula-only excerpts from the reported article. No publisher scripts or prose are included. Whitespace and delimiters match the source.",
+  "articleFormulaCount": 116,
+  "cases": [
+    {
+      "input": "\\( \\pi(x) \\)",
+      "tex": " \\pi(x) ",
+      "display": false,
+      "id": "inline-pi",
+      "expectedMathMLTags": [
+        "mi"
+      ]
+    },
+    {
+      "input": "\\( \\psi(x) = \\sum_{n \\le\n  x} \\Lambda(n).  \\)",
+      "tex": " \\psi(x) = \\sum_{n \\le\n  x} \\Lambda(n).  ",
+      "display": false,
+      "id": "multiline-inline-sum",
+      "expectedMathMLTags": [
+        "msub"
+      ]
+    },
+    {
+      "input": "\\[\n    \\pi(x) \\sim \\frac{x}{\\log x} \\quad \\text{as } x \\to \\infty.\n  \\]",
+      "tex": "\n    \\pi(x) \\sim \\frac{x}{\\log x} \\quad \\text{as } x \\to \\infty.\n  ",
+      "display": true,
+      "id": "prime-number-theorem",
+      "expectedMathMLTags": [
+        "mfrac",
+        "mo"
+      ]
+    },
+    {
+      "input": "\\[\n    \\lim_{x \\to \\infty} \\frac{\\pi(x) \\log x}{x} = 1.\n  \\]",
+      "tex": "\n    \\lim_{x \\to \\infty} \\frac{\\pi(x) \\log x}{x} = 1.\n  ",
+      "display": true,
+      "id": "limit",
+      "expectedMathMLTags": [
+        "munder",
+        "mfrac"
+      ]
+    },
+    {
+      "input": "\\[\n    \\frac{\\psi_1(x)}{x^2} - \\frac{1}{2}\\left(1 - \\frac{1}{x}\\right)^2\n    = \\frac{1}{2\\pi i} \\int_{c - i\\infty}^{c + i\\infty}\n    \\frac{x^{s - 1}}{s(s + 1)}\n    \\left(-\\frac{\\zeta'(s)}{\\zeta(s)} - \\frac{1}{s - 1}\\right) \\, ds\n  \\]",
+      "tex": "\n    \\frac{\\psi_1(x)}{x^2} - \\frac{1}{2}\\left(1 - \\frac{1}{x}\\right)^2\n    = \\frac{1}{2\\pi i} \\int_{c - i\\infty}^{c + i\\infty}\n    \\frac{x^{s - 1}}{s(s + 1)}\n    \\left(-\\frac{\\zeta'(s)}{\\zeta(s)} - \\frac{1}{s - 1}\\right) \\, ds\n  ",
+      "display": true,
+      "id": "contour-integral",
+      "expectedMathMLTags": [
+        "mfrac",
+        "msubsup"
+      ]
+    },
+    {
+      "input": "\\[\n    \\begin{aligned}\n      S[y] &= \\int_0^1 \\sqrt{1 + y'(x)^2} \\, dx, \\\\\n      T[y] &= \\int_0^1 \\sqrt{\\frac{1 + y'(x)^2}{2gy(x)}} \\, dx,\n    \\end{aligned}\n  \\]",
+      "tex": "\n    \\begin{aligned}\n      S[y] &= \\int_0^1 \\sqrt{1 + y'(x)^2} \\, dx, \\\\\n      T[y] &= \\int_0^1 \\sqrt{\\frac{1 + y'(x)^2}{2gy(x)}} \\, dx,\n    \\end{aligned}\n  ",
+      "display": true,
+      "id": "aligned-functionals",
+      "expectedMathMLTags": [
+        "mtable",
+        "mfrac",
+        "msqrt"
+      ]
+    },
+    {
+      "input": "\\[\n    \\frac{d}{dx}\\left(\\frac{\\partial F}{\\partial y'}\\right)\n    - \\frac{\\partial F}{\\partial y} = 0.\n  \\]",
+      "tex": "\n    \\frac{d}{dx}\\left(\\frac{\\partial F}{\\partial y'}\\right)\n    - \\frac{\\partial F}{\\partial y} = 0.\n  ",
+      "display": true,
+      "id": "euler-lagrange",
+      "expectedMathMLTags": [
+        "mfrac"
+      ]
+    },
+    {
+      "input": "\\begin{align*}\n    x &= r(\\theta - \\sin \\theta), \\\\\n    y &= r(1 - \\cos \\theta).\n  \\end{align*}",
+      "tex": "\\begin{align*}\n    x &= r(\\theta - \\sin \\theta), \\\\\n    y &= r(1 - \\cos \\theta).\n  \\end{align*}",
+      "display": true,
+      "id": "bare-align-cycloid",
+      "expectedMathMLTags": [
+        "mtable",
+        "mtr",
+        "mtd"
+      ]
+    }
+  ]
+}

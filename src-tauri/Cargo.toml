@@ -1,0 +1,46 @@
+[package]
+name = "still"
+version = "1.2.0"
+license = "MIT"
+repository = "https://github.com/ganeshapp/Still"
+description = "A quiet home for the things you read. A local-first macOS RSS reader."
+edition = "2021"
+rust-version = "1.91"
+
+[lib]
+name = "still_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["macos-private-api"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.38", features = ["bundled", "backup"] }
+chrono = { version = "0.4", features = ["serde"] }
+quick-xml = "0.39"
+url = "2"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "charset", "gzip", "brotli"] }
+feed-rs = "=3.0.0"
+scraper = "0.24"
+ammonia = "4"
+dom_smoothie = "0.18"
+base64 = "0.22"
+sha2 = "0.10"
+tokio = { version = "1", features = ["time", "sync", "rt", "macros", "fs", "io-util"] }
+tempfile = "3"
+zip = { version = "4.6.1", default-features = false, features = ["deflate-flate2"] }
+flate2 = "1"
+futures = "0.3"
+rfd = "0.15"
+open = "5"
+encoding_rs = "0.8"
+tauri-plugin-window-state = "2"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "unwind"

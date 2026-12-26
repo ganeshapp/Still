@@ -1,0 +1,77 @@
+[
+  {
+    "code": "zh-Hans",
+    "name": "Chinese",
+    "archive": "translate-zh_en-1_9.argosmodel",
+    "bytes": 74481402,
+    "sha256": "62e7af5a3a48b530e47b7b3e5c78c2de79073ecd815750d2bf3ab35b4a67da2d",
+    "prefix": "translate-zh_en-1_9",
+    "files": [
+      {
+        "path": "metadata.json",
+        "bytes": 135,
+        "sha256": "e42259bbbec6cd09ecd16d97d614bebbf1e7351130c6970fe77a2f1ed7f99cca"
+      },
+      {
+        "path": "README.md",
+        "bytes": 393,
+        "sha256": "1bb7a1261520b8f7d1f94b7fd108c0ccfd7333a3e40a2256df274df0a2ff1cc8"
+      },
+      {
+        "path": "sentencepiece.model",
+        "bytes": 804374,
+        "sha256": "72600ea476b3e3b76763919c3a30ef5104d9b473b19567d45251f56034264f54"
+      },
+      {
+        "path": "model/config.json",
+        "bytes": 196,
+        "sha256": "b28e3136fc7a103e29585c10c8124849fb01d649531f58e00cbe240111560cd7"
+      },
+      {
+        "path": "model/model.bin",
+        "bytes": 82713318,
+        "sha256": "edd8c8a6863d36959613ff291074627a1635fab2f51b872ef437e924d238921a"
+      },
+      {
+        "path": "model/shared_vocabulary.json",
+        "bytes": 1368422,
+        "sha256": "c980413009e8041fc42c81730ad4b72ab6cb1313b3b89b1ced261fe5e177b024"
+      }
+    ]
+  },
+  {
+    "code": "ko",
+    "name": "Korean",
+    "archive": "translate-ko_en-1_1.argosmodel",
+    "bytes": 118852077,
+    "sha256": "6da8f3db6ca40f42b1875570a1c06856f6e17c7ef62845d85de217ba548c1471",
+    "prefix": "ko_en",
+    "files": [
+      {
+        "path": "sentencepiece.model",
+        "bytes": 775609,
+        "sha256": "98506598307754afd153041193f46cf8b07c5dadbd5ffbebf67ef1c45ffbe74b"
+      },
+      {
+        "path": "model/model.bin",
+        "bytes": 132573333,
+        "sha256": "30170587ac837b737a749d4f821feb0925937cc9cbbedcf6aed07b9cf974f6ad"
+      },
+      {
+        "path": "model/shared_vocabulary.txt",
+        "bytes": 395408,
+        "sha256": "05967edbd8dd99ab2710dd102d0d17902ccdb23b1ba333884618052fd6075bfe"
+      },
+      {
+        "path": "metadata.json",
+        "bytes": 158,
+        "sha256": "be98a5192f6e985982d0c11a08b861ad2448efa82443e06e539b4e1d9320142b"
+      },
+      {
+        "path": "README.md",
+        "bytes": 1232,
+        "sha256": "e4b3c19dbbbe7d561fed57d4a46641783321b6649aa7674b689e5265f68999f1"
+      }
+    ]
+  }
+]

@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Still · Native WebKit math checks</title>
+  <style>
+    :root { color-scheme: light; font: 13px -apple-system, BlinkMacSystemFont, sans-serif; color: #27372b; background: #eceee7; }
+    :root[data-theme="dark"] { color-scheme: dark; color: #dbe5d9; background: #202720; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header { padding: 16px 20px 12px; border-bottom: 1px solid #7c8a7433; }
+    h1 { margin: 0 0 7px; font-size: 17px; }
+    p { margin: 6px 0; line-height: 1.5; }
+    nav { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+    button { font: inherit; padding: 6px 10px; border: 1px solid #7c8a7466; border-radius: 6px; color: inherit; background: transparent; cursor: pointer; }
+    button:hover, button[aria-pressed="true"] { background: #8caa7e33; }
+    button:focus-visible { outline: 2px solid #66875b; outline-offset: 2px; }
+    #status { font-weight: 600; }
+    #status[data-state="failed"] { color: #d74738; }
+    #status[data-state="passed"] { color: #638c4e; }
+    #workspace { position: relative; height: calc(100vh - 174px); min-height: 400px; }
+    .reader { width: 100%; height: 100%; }
+    .reader.inactive { position: fixed; left: -10000px; top: 0; width: 900px; height: 700px; visibility: hidden; }
+    .article-frame { display: block; width: 100%; height: 100%; border: 0; }
+    details { margin: 0; padding: 9px 20px; border-top: 1px solid #7c8a7433; }
+    #report { max-height: 220px; overflow: auto; font: 11px/1.5 ui-monospace, monospace; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Still · Native WebKit math checks</h1>
+    <p id="status" role="status">Loading the real Reader and article…</p>
+    <nav aria-label="Reader test controls">
+      <button id="article-view" aria-pressed="true">Real article</button>
+      <button id="fixture-view" aria-pressed="false">Safety fixture</button>
+      <button id="prime">Prime number theorem</button>
+      <button id="functionals">Aligned functionals</button>
+      <button id="light">Light</button>
+      <button id="dark">Dark</button>
+    </nav>
+  </header>
+  <div id="workspace">
+    <div id="article-reader" class="reader"></div>
+    <div id="fixture-reader" class="reader inactive" aria-hidden="true"></div>
+  </div>
+  <details><summary>Self-test results · isolated from your library</summary><pre id="report"></pre></details>
+  <script type="module">
+    const status = document.querySelector("#status");
+    const reportNode = document.querySelector("#report");
+    const checks = [];
+    const params = new URLSearchParams(location.search);
+    const requestedTheme = params.get("theme") === "dark" ? "dark" : "light";
+    const settings = { "ui.font_size": "20", "ui.line_width": "comfortable", "ui.font": "serif" };
+    const nextLayout = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    let lastReport;
+    function publish(report) {
+      lastReport = report;
+      window.stillMathReport = report;
+      reportNode.textContent = JSON.stringify(report, null, 2);
+      status.dataset.state = report.ok ? "passed" : "failed";
+      status.textContent = report.ok
+        ? `${report.checks.length} checks passed · ${report.articleMathCount} equations · native MathML`
+        : `Failed: ${report.error || report.checks.filter(check => !check.ok).map(check => check.name).join(", ")}`;
+      window.webkit?.messageHandlers?.stillMath?.postMessage(report);
+      console.log("STILL_MATH_REPORT " + JSON.stringify(report));
+    }
+    function assert(name, condition, detail) {
+      checks.push({ name, ok: Boolean(condition), ...(detail === undefined ? {} : { detail }) });
+    }
+    function article(id, title, content) {
+      return { id, feed_id: -1, feed_title: "Susam Pal · test only", title,
+        url: "https://susam.net/msc-maths.html", author: "Susam Pal", published_at: "2026-12-06T00:00:00Z",
+        summary: "", is_read: false, is_saved: false, reading_progress: 0, has_full_content: true,
+        content, full_content: content };
+    }
+    async function render(reader, model, container) {
+      const frame = container.querySelector("iframe");
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => { frame.removeEventListener("load", loaded); reject(new Error("Reader iframe timed out")); }, 10000);
+        function loaded() { clearTimeout(timer); resolve(); }
+        frame.addEventListener("load", loaded, { once: true });
+        reader.render(model, settings);
+      });
+      await nextLayout();
+      await nextLayout();
+      return frame.contentDocument;
+    }
+    function safety(doc, prefix) {
+      const content = doc.querySelector("article");
+      const active = content.querySelectorAll("script,iframe,frame,object,embed,form,style,link,base,svg,annotation-xml");
+      const unsafeAttributes = [...content.querySelectorAll("*")].flatMap(el => [...el.attributes]
+        .filter(attr => /^on/i.test(attr.name) || ["style", "srcdoc", "xlink:href", "srcset"].includes(attr.name))
+        .map(attr => `${el.localName}[${attr.name}]`));
+      const unsafeURLs = [...content.querySelectorAll("[href],[src]")].flatMap(el => ["href", "src"].flatMap(name => {
+        const value = el.getAttribute(name);
+        return value && !/^(?:https?:\/\/|#|data:image\/(?:png|jpeg|jpg|gif|webp|avif);base64,)/i.test(value) ? [value] : [];
+      }));
+      assert(`${prefix}: no active publisher HTML`, active.length === 0, active.length);
+      assert(`${prefix}: no unsafe attributes`, unsafeAttributes.length === 0, unsafeAttributes);
+      assert(`${prefix}: no unsafe URLs`, unsafeURLs.length === 0, unsafeURLs);
+      assert(`${prefix}: generated math is inert MathML`, [...content.querySelectorAll("math *")].every(el =>
+        el.namespaceURI === "http://www.w3.org/1998/Math/MathML" && !el.hasAttribute("href") && !el.hasAttribute("src")));
+      assert(`${prefix}: publisher scripts did not execute`, !doc.defaultView.__stillPublisherExecuted && !window.__stillPublisherExecuted);
+    }
+    function overflow(frame, label) {
+      const doc = frame.contentDocument;
+      const viewport = doc.documentElement.clientWidth;
+      const width = Math.max(doc.documentElement.scrollWidth, doc.body.scrollWidth);
+      assert(label, width <= viewport + 1, { viewport, pageWidth: width });
+    }
+    try {
+      const { Reader } = await import("../dist/reader.js");
+      const source = await fetch("../artifacts/math-original.html");
+      const sourceHTML = await source.text();
+      // WebKit's successful file:// fetches have status 0 rather than an HTTP status.
+      if (!source.ok && !(location.protocol === "file:" && source.status === 0 && sourceHTML.includes("<html"))) {
+        throw new Error(`Article fixture unavailable (${source.status}). See tests/webkit_math.m for setup.`);
+      }
+      const sourceDocument = new DOMParser().parseFromString(sourceHTML, "text/html");
+      const rawContent = (sourceDocument.querySelector("main") || sourceDocument.body).innerHTML;
+      const original = article(-1, "Six Years of Mathematics", rawContent);
+      const prices = "The subscription costs $5 and the annual discount is $10.";
+      const literalCode = String.raw`\(x^2\) and \[\frac{1}{2}\]`;
+      const unsupported = String.raw`\(\stillUndefinedCommand{x}\)`;
+      const fixtureHTML = String.raw`
+        <h2>Reader edge cases</h2>
+        <p id="prices">${prices}</p>
+        <p>Inline formula: \(x^2 + y^2 = z^2\).</p>
+        <p>Aligned functionals:</p>
+        <p>\[\begin{aligned}S[y]&=\int_0^1\sqrt{1+y'(x)^2}\,dx,\\ T[y]&=\int_0^1\sqrt{\frac{1+y'(x)^2}{2gy(x)}}\,dx.\end{aligned}\]</p>
+        <p>Bare environment:</p><p>\begin{align*}x&=a(\theta-\sin\theta),\\ y&=a(1-\cos\theta).\end{align*}</p>
+        <h3>Code remains literal</h3><pre id="literal-pre">${literalCode}</pre><p><code id="literal-code">${literalCode}</code></p>
+        <h3>Unsupported notation remains readable</h3><p id="unsupported">${unsupported}</p>
+        <h3>Publisher content stays inert</h3>
+        <p id="publisher-style" style="color:red" onclick="window.__stillPublisherExecuted=true">Untrusted HTML is sanitized.</p>
+        <script>window.__stillPublisherExecuted=true${"</scr" + "ipt>"}
+        <iframe srcdoc="&lt;script&gt;parent.__stillPublisherExecuted=true&lt;/script&gt;"></iframe>
+        <img src="https://example.invalid/tracker.png" onerror="window.__stillPublisherExecuted=true" alt="Remote image blocked">
+        <a href="javascript:alert(1)">Unsafe link</a><svg onload="window.__stillPublisherExecuted=true"></svg>
+        <p>\(\href{javascript:alert(1)}{click}\)</p>
+        <p>\(\includegraphics{https://example.invalid/tracker.png}\)</p>
+        <p>\(\htmlStyle{background:url(https://example.invalid/tracker.png)}{x}\)</p>
+        <p>\(\text{&lt;script&gt;alert(1)&lt;/script&gt;}\)</p>
+        <p>Very wide display stays locally scrollable:</p>
+        <p>\[${Array.from({ length: 35 }, (_, index) => `x_{${index}}`).join(" + ")} = 0\]</p>`;
+      const fixture = article(-2, "Math safety and layout fixture", fixtureHTML);
+      const articleContainer = document.querySelector("#article-reader");
+      const fixtureContainer = document.querySelector("#fixture-reader");
+      const callbacks = { onProgress() {}, onLink() {}, onKey() {} };
+      const articleReader = new Reader(articleContainer, callbacks);
+      const fixtureReader = new Reader(fixtureContainer, callbacks);
+      const articleFrame = articleContainer.querySelector("iframe");
+      const fixtureFrame = fixtureContainer.querySelector("iframe");
+      document.documentElement.dataset.theme = requestedTheme;
+      let articleDocument = await render(articleReader, original, articleContainer);
+      const articleMathCount = articleDocument.querySelectorAll("article math").length;
+      assert("Real article: all 116 equations rendered", articleMathCount === 116, articleMathCount);
+      assert("Real article: no fallback notation", articleDocument.querySelectorAll(".math-fallback").length === 0);
+      assert("Real article: aligned rows rendered", articleDocument.querySelectorAll("math mtable").length >= 2);
+      assert("Reader iframe excludes allow-scripts", !articleFrame.sandbox.contains("allow-scripts") && articleFrame.sandbox.contains("allow-same-origin"));
+      assert("Reader CSP rejects scripts and network connections", /script-src 'none'/.test(articleDocument.querySelector('meta[http-equiv="Content-Security-Policy"]').content)
+        && /connect-src 'none'/.test(articleDocument.querySelector('meta[http-equiv="Content-Security-Policy"]').content));
+      safety(articleDocument, "Real article");
+      overflow(articleFrame, "Real article: no page overflow at window width");
+      articleFrame.style.width = "360px";
+      await nextLayout();
+      overflow(articleFrame, "Real article: no page overflow at 360px");
+      articleFrame.style.width = "100%";
+      const fixtureDocument = await render(fixtureReader, fixture, fixtureContainer);
+      assert("Fixture: pre text preserved", fixtureDocument.querySelector("#literal-pre").textContent === literalCode
+        && !fixtureDocument.querySelector("#literal-pre math"));
+      assert("Fixture: code text preserved", fixtureDocument.querySelector("#literal-code").textContent === literalCode
+        && !fixtureDocument.querySelector("#literal-code math"));
+      assert("Fixture: dollar prices unchanged", fixtureDocument.querySelector("#prices").textContent === prices
+        && !fixtureDocument.querySelector("#prices math"));
+      assert("Fixture: unsupported formula preserves source", fixtureDocument.querySelector("#unsupported .math-fallback")?.textContent === unsupported);
+      assert("Fixture: bare align and aligned both render", fixtureDocument.querySelectorAll("math mtable").length === 2);
+      assert("Fixture iframe excludes allow-scripts", !fixtureFrame.sandbox.contains("allow-scripts"));
+      safety(fixtureDocument, "Fixture");
+      overflow(fixtureFrame, "Fixture: wide equation does not widen page");
+      assert("Fixture: wide equation has local scrolling", [...fixtureDocument.querySelectorAll(".still-math-display")]
+        .some(el => el.scrollWidth > el.clientWidth && getComputedStyle(el).overflowX === "auto"));
+      for (const theme of ["light", "dark"]) {
+        document.documentElement.dataset.theme = theme;
+        articleDocument = await render(articleReader, original, articleContainer);
+        assert(`${theme}: equations inherit readable foreground`, [...articleDocument.querySelectorAll("math")].every(math =>
+          getComputedStyle(math).color === getComputedStyle(articleDocument.body).color));
+        assert(`${theme}: all equations survive rerender`, articleDocument.querySelectorAll("article math").length === 116);
+      }
+      function selectView(fixtureVisible) {
+        articleContainer.classList.toggle("inactive", fixtureVisible);
+        fixtureContainer.classList.toggle("inactive", !fixtureVisible);
+        articleContainer.setAttribute("aria-hidden", String(fixtureVisible));
+        fixtureContainer.setAttribute("aria-hidden", String(!fixtureVisible));
+        document.querySelector("#article-view").setAttribute("aria-pressed", String(!fixtureVisible));
+        document.querySelector("#fixture-view").setAttribute("aria-pressed", String(fixtureVisible));
+      }
+      function navigate(needle) {
+        selectView(false);
+        const doc = articleFrame.contentDocument;
+        const walker = doc.createTreeWalker(doc.querySelector("article"), NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode())) {
+          if (node.parentElement?.closest("math")) continue;
+          if (node.textContent.replace(/\s+/g, " ").includes(needle)) {
+            node.parentElement.scrollIntoView({ block: "start" });
+            articleFrame.contentWindow.scrollBy(0, -28);
+            return true;
+          }
+        }
+        return false;
+      }
+      async function setTheme(theme) {
+        document.documentElement.dataset.theme = theme;
+        await render(articleReader, original, articleContainer);
+        await render(fixtureReader, fixture, fixtureContainer);
+        document.querySelector("#light").setAttribute("aria-pressed", String(theme === "light"));
+        document.querySelector("#dark").setAttribute("aria-pressed", String(theme === "dark"));
+      }
+      document.querySelector("#article-view").onclick = () => selectView(false);
+      document.querySelector("#fixture-view").onclick = () => selectView(true);
+      document.querySelector("#prime").onclick = () => navigate("The prime number theorem describes");
+      document.querySelector("#functionals").onclick = () => navigate("We define two functionals");
+      document.querySelector("#light").onclick = () => setTheme("light");
+      document.querySelector("#dark").onclick = () => setTheme("dark");
+      await setTheme(requestedTheme);
+      if (params.get("section") === "prime") navigate("The prime number theorem describes");
+      if (params.get("section") === "functionals") navigate("We define two functionals");
+      if (params.get("fixture") === "true") selectView(true);
+      await nextLayout();
+      publish({ type: "report", ok: checks.every(check => check.ok), articleMathCount, checks,
+        source: "artifacts/math-original.html", reader: "dist/reader.js", userAgent: navigator.userAgent });
+    } catch (error) {
+      publish({ type: "report", ok: false, checks, error: String(error), stack: error.stack });
+    }
+    window.addEventListener("error", event => {
+      if (!lastReport) publish({ type: "report", ok: false, checks, error: event.message });
+    });
+  </script>
+</body>
+</html>
