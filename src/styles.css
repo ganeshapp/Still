@@ -1,41 +1,20 @@
 @charset "UTF-8";
 :root {
   font-family: -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
-  color: #343d34;
-  background: #fdfcf9;
+  color: var(--text);
+  background: var(--bg);
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
+  /* Initial colors while SQLite loads the saved appearance. */
   --bg: #fdfcf9;
-  --sidebar: #eff1e9;
-  --list: #f8f9f4;
-  --surface: #fffefa;
   --text: #343d34;
-  --muted: #899083;
-  --secondary: #737c6d;
-  --line: #e5e8df;
+  --muted: #65705f;
   --accent: #536f43;
-  --accent-deep: #405b34;
-  --accent-soft: #e1e9d8;
-  --hover: #eaeee2;
-  --selected: #eaf0e1;
   --danger: #a44e44;
   --shadow: 0 24px 80px #1d2c2629;
   --radius: 8px;
 }
 :root[data-theme="dark"] {
-  --bg: #1d201e;
-  --sidebar: #222922;
-  --list: #202620;
-  --surface: #2b322b;
-  --text: #dce2d8;
-  --muted: #899687;
-  --secondary: #a0ab9b;
-  --line: #343d32;
-  --accent: #a3c49a;
-  --accent-deep: #bad4af;
-  --accent-soft: #354630;
-  --hover: #303b2c;
-  --selected: #34422e;
   --danger: #e6a39a;
   --shadow: 0 24px 80px #0007;
 }
@@ -1372,7 +1351,7 @@ dialog.wide-modal {
   width: 570px;
 }
 dialog::backdrop {
-  background: #18221d40;
+  background: #17171c45;
   backdrop-filter: blur(3px);
 }
 .modal-heading {
@@ -1753,6 +1732,86 @@ form > select {
   border-color: color-mix(in srgb,var(--accent) 60%,transparent);
   background: var(--accent-soft);
   color: var(--accent-deep);
+}
+.palette-choices {
+  display: grid;
+  grid-template-columns: repeat(5,minmax(0,1fr));
+  gap: 12px;
+  margin: 19px 2px 0;
+}
+.palette-choice {
+  display: grid;
+  justify-items: stretch;
+  gap: 8px;
+  padding: 0;
+  border-radius: 7px;
+  font-size: 11px;
+  color: var(--secondary);
+}
+.palette-choice[aria-pressed="true"] {
+  color: var(--accent-deep);
+  font-weight: 600;
+}
+.palette-swatch {
+  display: grid;
+  position: relative;
+  height: 50px;
+  padding-left: 22%;
+  color: var(--text);
+  background: var(--accent-soft);
+  border-radius: 7px;
+  overflow: hidden;
+}
+.palette-swatch::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid color-mix(in srgb,var(--accent) 26%,transparent);
+  border-radius: inherit;
+}
+.palette-page {
+  display: grid;
+  place-content: center;
+  font: 600 20px/1 "Iowan Old Style",Palatino,Georgia,serif;
+  letter-spacing: -.6px;
+  background: var(--bg);
+  color: var(--accent);
+}
+.palette-page::after {
+  content: "";
+  margin: 4px auto 0;
+  width: 25px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: .58;
+}
+.palette-choice:hover .palette-swatch {
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.palette-choice[aria-pressed="true"] .palette-swatch {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.palette-check {
+  display: none;
+  position: absolute;
+  top: 5px;
+  left: 3px;
+  height: 11px;
+  width: 11px;
+  color: var(--bg);
+  background: var(--accent);
+  border-radius: 50%;
+}
+.palette-check .icon {
+  width: 9px;
+  height: 9px;
+  stroke-width: 3;
+}
+.palette-choice[aria-pressed="true"] .palette-check {
+  display: grid;
+  place-items: center;
 }
 .setting-row {
   display: flex;
@@ -2185,6 +2244,30 @@ form > select {
   }
   .reading-room h2 {
     font-size: 31px;
+  }
+}
+@media (max-height:720px) {
+  dialog.appearance-modal {
+    padding: 19px 24px 16px;
+    max-height: calc(100vh - 36px);
+  }
+  .appearance-modal .modal-heading {
+    margin-bottom: 14px;
+  }
+  .appearance-modal .settings-section {
+    padding-top: 14px;
+    margin-bottom: 15px;
+  }
+  .appearance-modal .settings-section:last-child {
+    margin-bottom: 0;
+  }
+  .appearance-modal .setting-row {
+    min-height: 42px;
+    padding: 6px 0;
+  }
+  .appearance-modal .type-preview {
+    margin-top: 10px;
+    padding: 10px 14px;
   }
 }
 @media (prefers-reduced-motion:reduce) {

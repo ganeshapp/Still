@@ -5,15 +5,17 @@
   const scenario = window.stillScenario;
   const bridge = window.webkit.messageHandlers.translationTest;
   const checks = [], errors = [], snapshots = [], calls = [];
+  const opened = [];
   const supported = [
     { code: "zh-Hans", name: "Chinese", bytes: 74481402 },
     { code: "ko", name: "Korean", bytes: 118852077 },
   ];
   const settings = {
-    "ui.theme": scenario === "compact" ? "dark" : "light",
+    "ui.theme": scenario.endsWith("compact") ? "dark" : "light",
     "ui.refresh_minutes": "0",
     "translation.target": "de", // A preference left over from an older library.
   };
+  if (scenario === "palette-compact") settings["ui.palette"] = "plum";
   const feeds = ["技术手记", "서울 산책", "Field Notes"].map((title, i) => ({
     id: i + 1,
     title,
@@ -74,6 +76,18 @@
     ),
   ];
   data.push(article(103, 1, "Tools and links", "了解更多。", "<p>了解更多。</p>"));
+  if (scenario.startsWith("palette")) {
+    const walk = data.splice(3, 1)[0];
+    data.unshift(walk);
+    walk.summary = "The path follows a stream until the trees give way to an old orchard.";
+    walk.content = `<p>${walk.summary} At the gate, a handwritten sign points along the
+      <a href="https://example.invalid/trail">river trail</a> and up the hill.</p>
+      <h2>The long way home</h2>
+      <p>On the map, the walk looks short. In the woods the road bends so often that we
+      pass the same bend in the stream three times before we reach the bridge.</p>
+      <blockquote>The best view is just past the last apple tree.</blockquote>` +
+      "<p>We stop at a bend to watch the water roll over the stones.</p>".repeat(16);
+  }
   const en = new Map([
     ["在本地阅读技术文章", "Reading technical articles offline"],
     ["本周我们看看离线阅读和搜索功能。", "This week we explore offline reading and search."],
@@ -223,6 +237,9 @@
           case "set_progress":
             find(args.id).reading_progress = args.progress;
             return;
+          case "open_external":
+            opened.push(args.url);
+            return;
           case "local_translation":
             return await translate(args.request);
           default:
@@ -303,7 +320,158 @@
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "t", bubbles: true }));
   const translations = () => calls.filter((r) => r.action === "translate");
   const wasCancelled = (job) => calls.some((r) => r.action === "cancel" && r.job === job);
+  async function palettes() {
+    const root = document.documentElement;
+    const names = ["sage", "graphite", "ocean", "sepia", "plum"];
+    const mode = settings["ui.theme"];
+    const initial = mode === "dark" ? "plum" : "sage";
+    const choice = (value) => `#modal[open] [data-palette-choice="${value}"]`;
+    const buttons = () => names.map((name) => $(choice(name)));
+    const previewStyle = (name) => getComputedStyle($(choice(name) + " .palette-page"));
+    const pressed = (palette, theme) => {
+      const options = document.querySelectorAll("#modal [data-theme-choice]");
+      return options.length === 3 &&
+        $("#modal [data-theme-choice][aria-pressed=true]")?.dataset.themeChoice === theme &&
+        [...options].every((b) =>
+          b.getAttribute("aria-pressed") === String(b.dataset.themeChoice === theme)
+        ) &&
+        buttons().every((b) =>
+          b?.getAttribute("aria-pressed") === String(b?.dataset.paletteChoice === palette)
+        );
+    };
+    const checkButtons = (label) => {
+      const modal = $("#modal");
+      const bounds = modal.getBoundingClientRect();
+      assert(
+        label + " fits five labeled palette buttons without clipping",
+        modal.querySelectorAll("[data-palette-choice]").length === names.length &&
+          modal.scrollWidth <= modal.clientWidth + 1 && buttons().every((button) => {
+            const rect = button.getBoundingClientRect();
+            return button.matches("button:enabled") &&
+              button.textContent.toLowerCase().includes(button.dataset.paletteChoice) &&
+              rect.width > 0 && rect.height > 0 && rect.left >= bounds.left &&
+              rect.right <= bounds.right && rect.top >= bounds.top &&
+              rect.bottom <= bounds.bottom &&
+              button.scrollWidth <= button.clientWidth + 1 &&
+              button.contains(
+                document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2),
+              );
+          }),
+      );
+      assert(
+        label + " shows five distinct preview swatches",
+        new Set(names.map((name) => previewStyle(name).backgroundColor)).size === names.length,
+      );
+    };
+    // Observe actual WebKit colors, including the separate article document.
+    const colors = () => {
+      const doc = frame(), link = doc?.querySelector("article a");
+      // Sample the selected row only after WebKit's color transition ends.
+      if (!link || !doc.defaultView || $(row(301)).getAnimations().length) return;
+      const style = (node) => doc.defaultView.getComputedStyle(node);
+      return {
+        sidebar: getComputedStyle($(".sidebar")).backgroundColor,
+        list: getComputedStyle($(".list-pane")).backgroundColor,
+        selection: getComputedStyle($(row(301))).backgroundColor,
+        page: style(doc.documentElement).backgroundColor,
+        link: style(link).color,
+      };
+    };
+    await open(301);
+    await expect(
+      "Reader opens with " + initial,
+      () => root.dataset.palette === initial && root.dataset.theme === mode && colors(),
+    );
+    await paint();
+    const original = colors();
+    frame().defaultView.scrollTo(0, 320);
+    const positionKept = () => Math.abs(frame()?.defaultView?.scrollY - 320) < 2;
+    await expect("Article scrolls before changing appearance", positionKept);
+    await click(action("appearance"));
+    await expect("Appearance reflects saved or default colors", () => pressed(initial, mode));
+    checkButtons("Reading appearance");
+
+    const samples = [];
+    async function select(name) {
+      const prior = colors();
+      await click(choice(name));
+      await expect(
+        name + " persists independently and repaints the reader",
+        () => {
+          const next = colors();
+          return settings["ui.palette"] === name && settings["ui.theme"] === mode &&
+            root.dataset.palette === name && root.dataset.theme === mode && pressed(name, mode) &&
+            next && next.link !== prior.link && next.page !== prior.page && positionKept() &&
+            next.page === previewStyle(name).backgroundColor &&
+            next.link === previewStyle(name).color;
+        },
+      );
+      assert(
+        name + " keeps the article and link",
+        title() === data[0].title &&
+          frame().querySelector("article a")?.href === "https://example.invalid/trail",
+      );
+      return colors();
+    }
+    for (const name of [...names.filter((name) => name !== initial), initial]) {
+      samples.push(await select(name));
+    }
+    for (const key of Object.keys(original)) {
+      assert("Five distinct " + key + " colors", new Set(samples.map((s) => s[key])).size === 5);
+    }
+    assert(
+      "Returning to the original palette restores every color",
+      JSON.stringify(original) === JSON.stringify(samples.at(-1)),
+    );
+    const preview = mode === "dark" ? "sepia" : "ocean";
+    const selected = await select(preview);
+    await snapshot("dialog");
+    await click('#modal [data-action="close-modal"]');
+    await click(action("settings"));
+    await expect("Settings shows the same appearance", () => pressed(preview, mode));
+    checkButtons("Settings");
+    await snapshot("settings");
+    const other = mode === "dark" ? "light" : "dark";
+    for (const theme of [other, "system", mode]) {
+      const effective = theme === "system"
+        ? matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
+        : theme;
+      await click(`[data-theme-choice="${theme}"]`);
+      await expect(
+        theme + " mode retains the palette, article and position",
+        () => {
+          const next = colors();
+          return settings["ui.theme"] === theme && settings["ui.palette"] === preview &&
+            root.dataset.theme === effective && root.dataset.palette === preview &&
+            pressed(preview, theme) && positionKept() && next &&
+            next.page === previewStyle(preview).backgroundColor &&
+            (next.page === selected.page) === (effective === mode);
+        },
+      );
+    }
+    const final = mode === "dark" ? "plum" : "sepia";
+    await select(final);
+    await click('#modal [data-action="close-modal"]');
+    await click(action("appearance"));
+    await expect("Appearance picks up the palette saved in Settings", () => pressed(final, mode));
+    assert(
+      "The complete default type preview fits the appearance dialog",
+      $("#modal").scrollHeight <= $("#modal").clientHeight + 1,
+    );
+    await click('#modal [data-action="close-modal"]');
+    frame().querySelector("article a").click();
+    await click(action("open-original"));
+    assert(
+      "The painted reader and toolbar send exactly one open_external command per link",
+      opened.length === 2 && opened[0] === "https://example.invalid/trail" &&
+        opened[1] === data[0].url && positionKept(),
+    );
+    frame().defaultView.scrollTo(0, 0);
+    await expect("The reading pane returns to the title", () => frame().defaultView.scrollY === 0);
+    await snapshot("reader");
+  }
   async function run() {
+    if (scenario.startsWith("palette")) return await palettes();
     await open(101);
     await expect(
       "Chinese article opens in the real reader",
@@ -415,6 +583,11 @@
     assert(
       "Model receives prose without HTML, commands or TeX",
       translations().every((r) => r.texts.every((t) => !/<p>|https:\/\/|print\(|\\\(/.test(t))),
+    );
+    frame().querySelector("article a").click();
+    assert(
+      "A translated link reaches the default browser command once",
+      opened.length === 1 && opened[0] === "https://example.invalid/manual",
     );
     await snapshot("translated");
     await click(strip("bilingual"));

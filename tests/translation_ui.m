@@ -13,8 +13,8 @@
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
     NSArray *args = NSProcessInfo.processInfo.arguments;
     self.scenario = args.count > 1 ? args[1] : @"normal";
-    if (![@[@"normal", @"unavailable", @"compact", @"smoke"] containsObject:self.scenario]) {
-        fprintf(stderr, "Expected normal, unavailable, compact or smoke.\n");
+    if (![@[@"normal", @"unavailable", @"compact", @"smoke", @"palette", @"palette-compact"] containsObject:self.scenario]) {
+        fprintf(stderr, "Expected normal, unavailable, compact, smoke, palette or palette-compact.\n");
         exit(2);
     }
     NSURL *dist = [NSURL fileURLWithPath:@"dist" isDirectory:YES].absoluteURL;
@@ -32,10 +32,10 @@
         injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
     self.webView = [[WKWebView alloc] initWithFrame:NSZeroRect configuration:config];
     self.webView.navigationDelegate = self;
-    BOOL narrow = [self.scenario isEqual:@"compact"];
+    BOOL narrow = [self.scenario hasSuffix:@"compact"];
     self.window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, narrow ? 960 : 1380, narrow ? 620 : 880)
         styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
-    self.window.title = @"Still · Translation UI checks";
+    self.window.title = @"Still · Reader UI checks";
     self.window.contentView = self.webView;
     [self.window center];
     // A completely occluded window can suspend WebKit animation callbacks.

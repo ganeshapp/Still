@@ -1,6 +1,7 @@
 import { debounce, errorText, escapeHTML as esc, invoke } from "./bridge.ts";
 import { icon, mark } from "./icons.ts";
 import { Reader } from "./reader.ts";
+import { paintPalette, paletteId, palettes } from "./palettes.ts";
 import { TranslationUI } from "./translationUI.ts";
 import type { FeedRule } from "./translation.ts";
 import type {
@@ -87,8 +88,16 @@ function applyTheme(): void {
   const preference = settings["ui.theme"] || "system";
   const dark = preference === "dark" ||
     (preference === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
-  document.documentElement.style.colorScheme = dark ? "dark" : "light";
+  const mode = dark ? "dark" : "light";
+  paintPalette(document.documentElement, paletteId(settings["ui.palette"]), mode);
+  paintSwatches();
+}
+
+function paintSwatches(): void {
+  const mode = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+  for (const swatch of document.querySelectorAll<HTMLElement>("[data-swatch]")) {
+    paintPalette(swatch, paletteId(swatch.dataset.swatch), mode);
+  }
 }
 function shell(): void {
   $("#app").innerHTML = `<aside class="sidebar" aria-label="Your subscriptions">
@@ -1420,7 +1429,7 @@ async function extractArticle(): Promise<void> {
 }
 
 function appearanceFields(): string {
-  return `<div class="settings-section"><h3>Appearance</h3><div class="theme-choices">${
+  return `<div class="settings-section"><h3>Appearance</h3><div class="theme-choices" role="group" aria-label="Appearance mode">${
     ([["light", "Light", "sun"], ["dark", "Dark", "moon"], [
       "system",
       "System",
@@ -1432,6 +1441,16 @@ function appearanceFields(): string {
         (settings["ui.theme"] || "system") === value
       }">${icon(glyph)}<span>${label}</span></button>`
     ).join("")
+  }</div>
+    <div class="palette-choices" role="group" aria-label="Color theme">${
+    Object.entries(palettes).map(([id, name]) => {
+      const active = paletteId(settings["ui.palette"]) === id;
+      return `<button type="button" class="palette-choice" data-palette-choice="${id}" aria-pressed="${active}">
+          <span class="palette-swatch" data-swatch="${id}" aria-hidden="true">
+            <span class="palette-page">Aa</span><span class="palette-check">${icon("check")}</span>
+          </span>
+          <span>${name}</span></button>`;
+    }).join("")
   }</div></div><div class="settings-section"><h3>Reading</h3><div class="setting-row"><label for="reader-font">Typeface</label><select id="reader-font" data-setting="ui.font"><option value="serif" ${
     settings["ui.font"] !== "sans" ? "selected" : ""
   }>Literary serif</option><option value="sans" ${
@@ -1461,16 +1480,21 @@ function wireAppearance(): void {
     preview();
     await invoke("set_setting", { key, value });
   };
-  for (const choice of document.querySelectorAll<HTMLButtonElement>("[data-theme-choice]")) {
-    choice.addEventListener("click", () =>
-      void safely(async () => {
-        await change("ui.theme", choice.dataset.themeChoice || "system");
-        for (const other of document.querySelectorAll<HTMLButtonElement>("[data-theme-choice]")) {
-          const active = other === choice;
-          other.classList.toggle("selected", active);
-          other.setAttribute("aria-pressed", String(active));
+  paintSwatches();
+  for (const key of ["theme", "palette"]) {
+    const attr = `data-${key}-choice`;
+    const choices = document.querySelectorAll<HTMLButtonElement>(`[${attr}]`);
+    for (const choice of choices) {
+      choice.addEventListener("click", () => {
+        const value = choice.getAttribute(attr)!;
+        if (choice.getAttribute("aria-pressed") === "true") return;
+        for (const other of choices) {
+          other.classList.toggle("selected", other === choice);
+          other.setAttribute("aria-pressed", String(other === choice));
         }
-      }));
+        void safely(() => change(`ui.${key}`, value));
+      });
+    }
   }
   for (const field of document.querySelectorAll<HTMLSelectElement>("[data-setting]")) {
     field.addEventListener(
@@ -1489,6 +1513,7 @@ function wireAppearance(): void {
 }
 function showAppearance(): void {
   modal("Make yourself comfortable", appearanceFields());
+  $("#modal").classList.add("appearance-modal");
   wireAppearance();
 }
 function showSettings(): void {

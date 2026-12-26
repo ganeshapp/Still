@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src ipc: http://ipc.localhost; frame-src 'self' about:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Still reader link checks</title>
+  <style>
+    body { margin: 0; font: 14px -apple-system, sans-serif }
+    #status { padding: 12px }
+    .article-frame { display: block; width: 100%; height: calc(100vh - 48px); border: 0 }
+  </style>
+</head>
+<body>
+  <div id="status">Testing links in the native reader…</div>
+  <div id="reader"></div>
+  <script type="module" src="reader_links.js"></script>
+</body>
+</html>

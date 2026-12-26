@@ -1,4 +1,5 @@
 import { escapeHTML } from "./bridge.ts";
+import { paintPalette, paletteId } from "./palettes.ts";
 import type { Article, Settings } from "./types.ts";
 import { mathStyles, renderMathInElement } from "./math.ts";
 import {
@@ -8,10 +9,48 @@ import {
 } from "./articleTranslation.ts";
 export type { ReadingMode, TranslationView } from "./articleTranslation.ts";
 
+function webAddress(href: string): URL | undefined {
+  if (!/^https?:\/\//i.test(href)) return;
+  try {
+    const url = new URL(href);
+    if (url.hostname && !url.username && !url.password) return url;
+  } catch { /* Malformed feed URL. */ }
+}
+
+// Compare actual destinations, not anchor labels. A feed's "Read on website"
+// link often matches the article exactly, with no fragment to scroll to.
+function followLink(
+  doc: Document,
+  articleURL: string,
+  href: string,
+  external: boolean,
+  open: (url: string) => void,
+): void {
+  const article = webAddress(articleURL);
+  const local = href.startsWith("#");
+  const url = local ? (article && new URL(href, article)) : webAddress(href);
+  const fragment = local ? href.slice(1) : url?.hash.slice(1);
+  const samePage = local || (url && article && url.origin === article.origin &&
+    url.pathname === article.pathname && url.search === article.search);
+  if (!external && fragment && samePage) {
+    let id = fragment;
+    try {
+      id = decodeURIComponent(fragment);
+    } catch { /* Try the literal identifier before falling back to the website. */ }
+    const target = doc.getElementById(id) ??
+      Array.from(doc.getElementsByName(id)).find((node) => node.localName === "a");
+    if (target) {
+      target.scrollIntoView({ block: "start" });
+      return;
+    }
+  }
+  if (url) open(url.href);
+}
+
 function cleanContent(content: string): HTMLElement {
   const doc = new DOMParser().parseFromString(content, "text/html");
   doc.querySelectorAll(
-    "script,style,iframe,frame,object,embed,form,input,button,textarea,select,meta,link,base,svg,math",
+    "script,style,iframe,frame,object,embed,form,input,button,textarea,select,meta,link,base,svg,math,template,area",
   ).forEach((node) => node.remove());
   for (const el of doc.body.querySelectorAll("*")) {
     for (const attr of Array.from(el.attributes)) {
@@ -40,8 +79,9 @@ function cleanContent(content: string): HTMLElement {
     }
     if (el instanceof HTMLAnchorElement) {
       const href = el.getAttribute("href") || "";
-      if (!/^(https?:\/\/|#)/i.test(href)) el.removeAttribute("href");
+      if (!href.startsWith("#") && !webAddress(href)) el.removeAttribute("href");
       el.removeAttribute("target");
+      el.removeAttribute("download");
       el.setAttribute("rel", "noreferrer noopener");
     }
     if (!["IMG", "A", "SOURCE"].includes(el.tagName)) el.removeAttribute("src");
@@ -104,6 +144,8 @@ export class Reader {
   private translation?: TranslationView;
   private layout?: ArticleTranslation;
   private appearance = "";
+  private colors = paletteId();
+  private mode: "light" | "dark" = "light";
   private source = "";
   private onProgress: (id: number, progress: number) => void;
   private onLink: (url: string) => void;
@@ -119,7 +161,10 @@ export class Reader {
     this.iframe = document.createElement("iframe");
     this.iframe.className = "article-frame";
     this.iframe.title = "Article reader";
-    this.iframe.setAttribute("sandbox", "allow-same-origin");
+    // WebKit suppresses even listeners installed by the parent when the
+    // sandbox disables scripting. The shell's CSP forbids all script sources
+    // before any publisher nodes enter the document. No popups or top navigation.
+    this.iframe.setAttribute("sandbox", "allow-same-origin allow-scripts");
     this.iframe.setAttribute("referrerpolicy", "no-referrer");
     container.replaceChildren(this.iframe);
     this.onProgress = callbacks.onProgress;
@@ -158,9 +203,10 @@ export class Reader {
     preserve = false,
     translation?: TranslationView,
   ): void {
-    const dark = document.documentElement.dataset.theme === "dark";
+    this.mode = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+    this.colors = paletteId(settings["ui.palette"]);
+    // Color changes don't affect layout. Apply them in place without reloading.
     const appearance = JSON.stringify([
-      dark,
       settings["ui.font_size"],
       settings["ui.line_width"],
       settings["ui.font"],
@@ -179,6 +225,7 @@ export class Reader {
       this.article = article;
       const doc = this.iframe.contentDocument;
       if (this.layout && doc?.defaultView) {
+        paintPalette(doc.documentElement, this.colors, this.mode);
         const at = position(doc);
         this.layout.apply(translation);
         restore(doc, at, this.lastProgress);
@@ -210,25 +257,39 @@ export class Reader {
       if (generation !== this.generation) return;
       const win = this.iframe.contentWindow, doc = this.iframe.contentDocument;
       if (!win || !doc || doc.documentElement.dataset.page !== String(generation)) return;
+      paintPalette(doc.documentElement, this.colors, this.mode);
       const title = doc.querySelector<HTMLElement>("main>header>h1");
       const body = doc.querySelector<HTMLElement>("main>article");
       if (!title || !body) return;
-      this.layout = new ArticleTranslation(title, body);
-      this.layout.apply(this.translation);
-      doc.addEventListener("click", (event) => {
-        const anchor = (event.target as Element)?.closest("a");
+      const activate = (event: MouseEvent) => {
+        const node = event.target as Node | null;
+        const el = node?.nodeType === Node.ELEMENT_NODE ? node as Element : node?.parentElement;
+        const anchor = el?.closest("a[href]");
         if (!anchor) return;
         event.preventDefault();
-        const href = anchor.getAttribute("href") || "";
-        if (href.startsWith("#")) {
-          try {
-            doc.getElementById(decodeURIComponent(href.slice(1)))?.scrollIntoView({
-              behavior: "smooth",
-            });
-          } catch { /* Invalid publisher fragment. */ }
-        } else if (/^https?:\/\//i.test(href)) this.onLink(href);
-      });
+        if (generation !== this.generation || !body.contains(anchor)) return;
+        if (event.type === "auxclick" ? event.button !== 1 : event.button !== 0) return;
+        followLink(
+          doc,
+          article.url,
+          anchor.getAttribute("href") || "",
+          event.metaKey || event.ctrlKey || event.button === 1,
+          this.onLink,
+        );
+      };
+      doc.addEventListener("click", activate, true);
+      doc.addEventListener("auxclick", activate, true);
       doc.addEventListener("keydown", this.onKey);
+      // Move already-sanitized DOM nodes into the protected shell. Never
+      // interpolate publisher HTML into srcdoc or reparse it in the live frame.
+      const cleaned = cleanContent(content);
+      if (cleaned.hasChildNodes()) {
+        const range = cleaned.ownerDocument.createRange();
+        range.selectNodeContents(cleaned);
+        body.replaceChildren(range.extractContents());
+      }
+      this.layout = new ArticleTranslation(title, body);
+      this.layout.apply(this.translation);
       win.addEventListener("scroll", () => {
         if (generation !== this.generation) return;
         const max = doc.documentElement.scrollHeight - win.innerHeight;
@@ -247,30 +308,15 @@ export class Reader {
     };
     this.iframe.srcdoc =
       `<!doctype html><html lang="en" data-page="${generation}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'none'; media-src 'none'; form-action 'none'; base-uri 'none'; script-src 'none'; connect-src 'none'"><style>
-      :root{color-scheme:${dark ? "dark" : "light"};--bg:${dark ? "#1d201e" : "#fdfcf9"};--fg:${
-        dark ? "#dadfd9" : "#343b35"
-      };--muted:${dark ? "#949d95" : "#7b8178"};--line:${dark ? "#343c35" : "#e7e8e0"};--accent:${
-        dark ? "#a3c49e" : "#4a6d49"
-      }}
-      *{box-sizing:border-box}html{scroll-behavior:auto;background:var(--bg)}body{margin:0;color:var(--fg);font-family:${family};font-size:${size}px;line-height:1.72;-webkit-font-smoothing:antialiased;overflow-wrap:break-word}main{max-width:${width};margin:0 auto;padding:56px 38px 90px}header{margin-bottom:34px}h1{font-family:"Iowan Old Style",Palatino,Georgia,serif;font-size:clamp(30px,4.8vw,43px);line-height:1.17;font-weight:600;letter-spacing:-.035em;margin:18px 0 22px;color:var(--fg)}.source{font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:11px;font-weight:650;text-transform:uppercase;letter-spacing:.13em;color:var(--accent)}.byline{font-family:-apple-system,BlinkMacSystemFont,sans-serif;display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--muted);font-size:11px;line-height:1.8}header:after{content:"";display:block;width:44px;height:1px;background:var(--line);margin-top:32px}p{margin:0 0 1.15em}h2,h3,h4{line-height:1.28;letter-spacing:-.015em;margin:1.7em 0 .7em;font-weight:600}h2{font-size:1.4em}h3{font-size:1.16em}a{color:var(--accent);text-decoration-color:color-mix(in srgb,var(--accent) 40%,transparent);text-underline-offset:3px}a:hover{text-decoration-color:var(--accent)}a:focus-visible{outline:2px solid var(--accent);outline-offset:4px}img,video{max-width:100%;height:auto;border-radius:5px;display:block;margin:1.6em auto}.pending-image{max-height:40px;font:12px -apple-system,sans-serif;color:var(--muted)}figure{margin:1.7em 0}figcaption{font:12px/1.5 -apple-system,sans-serif;color:var(--muted);text-align:center}blockquote{border-left:2px solid var(--accent);margin:1.5em 0;padding:.1em 0 .1em 1.2em;color:var(--muted)}blockquote p:last-child{margin-bottom:0}pre{overflow:auto;font-size:.75em;line-height:1.65;padding:20px;background:${
-        dark ? "#252c27" : "#f1f2ec"
-      };border:1px solid var(--line);border-radius:7px;white-space:pre}code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.83em;background:${
-        dark ? "#2b322d" : "#eff1e9"
-      };padding:.1em .25em;border-radius:3px}pre code{padding:0;background:none;font-size:1em}table{display:block;overflow:auto;max-width:100%;border-collapse:collapse;font:14px/1.5 -apple-system,sans-serif;margin:1.8em 0}td,th{padding:11px 14px;border:1px solid var(--line);min-width:100px;text-align:left}th{background:${
-        dark ? "#252c27" : "#f1f2ec"
-      }}ul,ol{padding-left:1.4em;margin:1em 0 1.5em}li{padding-left:.2em;margin:.4em 0}hr{border:0;border-top:1px solid var(--line);margin:2em 0}sup{line-height:0;font-size:.7em}section.footnotes{font-size:.8em;border-top:1px solid var(--line);margin-top:3em;padding-top:1em}.endmark{display:flex;align-items:center;gap:15px;justify-content:center;margin:50px 0 0;color:var(--muted);font:10px -apple-system,sans-serif;letter-spacing:.12em}.endmark:before,.endmark:after{content:"";height:1px;width:24px;background:var(--line)}.empty{color:var(--muted);font-style:italic}::selection{background:${
-        dark ? "#425b40" : "#dce8d6"
-      }}@media(max-width:480px){main{padding:34px 25px 70px}h1{font-size:32px}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+      :root{--fg:var(--text)}
+      *{box-sizing:border-box}html{scroll-behavior:auto;background:var(--bg)}body{margin:0;color:var(--fg);font-family:${family};font-size:${size}px;line-height:1.72;-webkit-font-smoothing:antialiased;overflow-wrap:break-word}main{max-width:${width};margin:0 auto;padding:56px 38px 90px}header{margin-bottom:34px}h1{font-family:"Iowan Old Style",Palatino,Georgia,serif;font-size:clamp(30px,4.8vw,43px);line-height:1.17;font-weight:600;letter-spacing:-.035em;margin:18px 0 22px;color:var(--fg)}.source{font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:11px;font-weight:650;text-transform:uppercase;letter-spacing:.13em;color:var(--accent)}.byline{font-family:-apple-system,BlinkMacSystemFont,sans-serif;display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--muted);font-size:11px;line-height:1.8}header:after{content:"";display:block;width:44px;height:1px;background:var(--line);margin-top:32px}p{margin:0 0 1.15em}h2,h3,h4{line-height:1.28;letter-spacing:-.015em;margin:1.7em 0 .7em;font-weight:600}h2{font-size:1.4em}h3{font-size:1.16em}a{color:var(--accent);text-decoration-color:color-mix(in srgb,var(--accent) 40%,transparent);text-underline-offset:3px}a:hover{text-decoration-color:var(--accent)}a:focus-visible{outline:2px solid var(--accent);outline-offset:4px}img,video{max-width:100%;height:auto;border-radius:5px;display:block;margin:1.6em auto}.pending-image{max-height:40px;font:12px -apple-system,sans-serif;color:var(--muted)}figure{margin:1.7em 0}figcaption{font:12px/1.5 -apple-system,sans-serif;color:var(--muted);text-align:center}blockquote{border-left:2px solid var(--accent);margin:1.5em 0;padding:.1em 0 .1em 1.2em;color:var(--muted)}blockquote p:last-child{margin-bottom:0}pre{overflow:auto;font-size:.75em;line-height:1.65;padding:20px;background:var(--sidebar);border:1px solid var(--line);border-radius:7px;white-space:pre}code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.83em;background:var(--hover);padding:.1em .25em;border-radius:3px}pre code{padding:0;background:none;font-size:1em}table{display:block;overflow:auto;max-width:100%;border-collapse:collapse;font:14px/1.5 -apple-system,sans-serif;margin:1.8em 0}td,th{padding:11px 14px;border:1px solid var(--line);min-width:100px;text-align:left}th{background:var(--sidebar)}ul,ol{padding-left:1.4em;margin:1em 0 1.5em}li{padding-left:.2em;margin:.4em 0}hr{border:0;border-top:1px solid var(--line);margin:2em 0}sup{line-height:0;font-size:.7em}section.footnotes{font-size:.8em;border-top:1px solid var(--line);margin-top:3em;padding-top:1em}.endmark{display:flex;align-items:center;gap:15px;justify-content:center;margin:50px 0 0;color:var(--muted);font:10px -apple-system,sans-serif;letter-spacing:.12em}.endmark:before,.endmark:after{content:"";height:1px;width:24px;background:var(--line)}.empty{color:var(--muted);font-style:italic}::selection{background:var(--accent-soft)}@media(max-width:480px){main{padding:34px 25px 70px}h1{font-size:32px}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
       ${mathStyles}${translationStyles}</style></head><body><main><header><div class="source">${
         escapeHTML(article.feed_title)
       }</div><h1>${escapeHTML(article.title || "Untitled article")}</h1><div class="byline">${
         article.author ? `<span>${escapeHTML(article.author)}</span>` : ""
       }<span>${escapeHTML(date)}</span><span>${
         Math.max(1, Math.ceil(words / 230))
-      } min read</span></div></header><article>${
-        cleanContent(content).innerHTML ||
-        '<p class="empty">This feed includes a headline only. Use “Full article” to load the story, or open the original website.</p>'
-      }</article><div class="endmark">YOU’VE REACHED THE END</div></main></body></html>`;
+      } min read</span></div></header><article><p class="empty">This feed includes a headline only. Use “Full article” to load the story, or open the original website.</p></article><div class="endmark">YOU’VE REACHED THE END</div></main></body></html>`;
   }
   rerender(settings: Settings): void {
     if (this.article) this.render(this.article, settings, this.fullVersion, true, this.translation);

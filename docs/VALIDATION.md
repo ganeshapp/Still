@@ -9,6 +9,20 @@ Tested on the development Mac (Apple silicon). The shipped bundle targets macOS 
 - All 29 default Rust tests pass. The additional opt-in integration test also passes with both real models. Coverage includes SQLite state and deduplication, pagination, scoped undo, FTS, folder behavior, saved retention, cleanup, OPML, backup and restore, RSS/Atom/JSON parsing, HTML sanitization, extraction, discovery, conditional HTTP, redirects, size limits, offline images and the translation cache. The cache tests exercise language isolation, exact text matching, cleanup, saved items, bounds, backup and pre-translation restore.
 - Loopback HTTP fixtures run with network access; the restricted execution sandbox otherwise prevents opening their fixture ports.
 
+## Link handling and appearance in 1.2.1
+
+- On macOS WebKit the reader in 1.2.0 suppressed event handlers attached to the sandboxed document, including the link handler. The three destinations from Susam Pal’s post remained valid in the feed. The new native regression suite failed on that release and passed on the fix.
+- The [link checks](../tests/reader_links.js) cover 27 assertions including nested links, Return, Command-click, middle-click, retained scroll position, footnotes, invalid addresses and blocking publisher scripts. The host uses a callback to observe navigation requests without opening the developer’s browser.
+- The complete interface suite exercises all five palettes in standard light and compact dark windows. It checks the visible color of links and surfaces, settings persistence through the test bridge, the type preview, reading position, and the `open_external` command for article, translated and toolbar links. All 206 interface assertions passed with simulated native replies.
+- The separate reader tests passed 25 translation assertions and 29 math assertions. These include checks for active content restrictions after the frame change.
+
+```sh
+deno task build
+tests/run_math_webkit.sh --links --exit
+tests/run_math_webkit.sh --translation --exit
+tests/translation_ui.sh
+```
+
 ## Offline translation in 1.2.0
 
 - Still independently downloaded both models from the [public release](https://github.com/ganeshapp/still-models/releases/tag/models-v1), checked the archives and individual file hashes, and translated Chinese and Korean text locally. The opt-in integration test also removes a loaded model, confirms the second pack remains available, changes one byte in a disposable tokenizer and confirms that Still rejects the damaged file.
@@ -36,7 +50,7 @@ python3 tests/translation_release.py
 - All 18 Deno tests pass. They cover the reported article's inline and display equations, multiline TeX, aligned integrals, bare `align*`, delimiter preservation, currency and escaping, malformed input, untrusted commands, macro isolation, and parsing limits.
 - All 116 equations extracted from `https://susam.net/msc-maths.html` (97 inline and 19 display) compile to MathML with the bundled renderer, `trust: false`, and bounded expansion. The committed fixture contains eight formula-only examples; the complete article is not part of the app or fixtures.
 - A shared parser budget prevents repeated scans of malformed input while preserving the original text. On this Mac, 32 KB of unmatched openers fell from approximately 450 ms to 4 ms; 64 KB fell from approximately 826 ms to 3 ms. Regression tests check the bounds and source preservation without relying on timing.
-- Isolated native WebKit validation passes all 29 DOM, layout, security, and theme checks using the actual built `Reader` class. The complete article renders 116 equations with zero fallback spans. Code samples and dollar prices remain unchanged; unsupported commands retain their original notation; publisher scripts, unsafe URLs, and active HTML are absent; the iframe keeps its script-free sandbox and CSP. The page has no horizontal overflow at either 1040 px or 360 px, while oversized display equations scroll within their own block.
+- Isolated native WebKit validation passes all 29 DOM, layout, security, and theme checks using the actual built `Reader` class. The complete article renders 116 equations with zero fallback spans. Code samples and dollar prices remain unchanged; unsupported commands retain their original notation; publisher scripts, unsafe URLs, and active HTML are absent; the sandbox and content security policy block publisher scripts. The page has no horizontal overflow at either 1040 px or 360 px, while oversized display equations scroll within their own block.
 - Visually inspected the prime-number-theorem fractions and limits in the dark theme and the aligned functional integrals in the light theme. Both use native MathML and inherit the reader foreground color. The [WebKit test runner](../tests/run_math_webkit.sh) produces the results and screenshots locally with the commands below.
 
 To reproduce the native math check on macOS, first provide the downloaded article at `artifacts/math-original.html`, then run:
@@ -73,7 +87,7 @@ The actual Tauri app was launched with a separate fixture library, then inspecte
 
 Inspection found and prompted fixes for read-indicator accessibility and native search clearing. The final release includes those fixes.
 
-## Distribution
+## Distribution of 1.2.0
 
 The public disk image `Still-1.2.0-Apple-Silicon.dmg` is 7.82 MiB and passes `hdiutil verify`. The app is approximately 18 MiB. The native engine uses system libraries and has no runtime dependency on translation frameworks, Homebrew or Python. The two packs are separate downloads. The bundle contains the MIT license, the KaTeX license, and engine and model notices. The DMG includes the Rust dependency notices.
 

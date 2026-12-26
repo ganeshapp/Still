@@ -30,7 +30,8 @@ Deno type-checks TypeScript and runs the build. Node's built-in TypeScript erase
 - Subscribe by pasting a website or direct RSS, Atom, or JSON Feed address. Preview the discovered feed before adding it.
 - Keep a chronological library, browse individual feeds or folders, filter unread articles, and collect saved articles.
 - Search locally across titles, authors, summaries, feed content, and extracted full articles.
-- Read in a three-pane interface with serif/sans typography, font-size and reading-width controls, and light, dark, or system appearance.
+- Use the **T** button in the reader toolbar or **Settings → Appearance** to choose Sage, Graphite, Ocean, Sepia or Plum. Each palette works with Light, Dark and System. Changing colors keeps your reading position. You can also adjust the typeface, text size and line width.
+- Web links open in your default browser, including links to other pages on the same site and “Read on website.” Footnotes and section links scroll to their destinations in the current article. If a destination is missing from the feed, Still opens the original page at that fragment. Command-click a section link to go directly to the browser.
 - Load the full article using local Readability extraction. Open the original website whenever a publisher blocks extraction or requires a login.
 - Read cached text offline. Opening or saving an article attempts to cache its images; cached raster images are embedded in the database and included in backups. Unavailable images can be retried by reopening the article. Scripts, video players, and remote embeds are not loaded inside the reader.
 - Read mathematical articles with locally typeset inline and display equations, including aligned formulas. Bundled KaTeX converts explicit TeX notation into native MathML without network requests or publisher scripts. Already-cached articles benefit immediately; code examples and ordinary dollar amounts remain unchanged.
@@ -59,7 +60,7 @@ Still downloads models only when requested. It checks the archive and extracted 
 
 By default, the database is at `~/Library/Application Support/com.still.reader/library.sqlite`. Back up through Settings to obtain a consistent standalone `.stillbackup` file; do not copy an active SQLite file without its journal. Before a restore, the current library is backed up to a dated `Before-restore-….stillbackup` file beside the database.
 
-Still accesses the publications you subscribe to or open, their advertised feeds, and their image hosts. For translation, Still contacts GitHub and its release download host only when you request a pack. Model requests contain no article text, URLs or feed details. Publisher content is sanitized in Rust and again at the reader boundary, then displayed in a sandboxed iframe with scripts, forms, network requests, and remote images blocked. Web links open in your default browser.
+Still accesses the publications you subscribe to or open, their advertised feeds, and their image hosts. For translation, Still contacts GitHub and its release download host only when you request a pack. Model requests contain no article text, URLs or feed details. Publisher content is sanitized in Rust and again at the reader boundary, then displayed inside a sandboxed reader. Still inserts sanitized nodes only after the frame’s content security policy is active. The policy blocks publisher scripts, network requests and remote images. The sandbox blocks forms, popups and top-level navigation.
 
 Refresh uses conditional HTTP requests, bounded download sizes, timeouts, and a four-feed concurrency limit. Refresh failures are associated with the affected feed; previously downloaded articles stay available. Feeds refresh while the app is open. Still does not install a background daemon.
 
@@ -70,6 +71,7 @@ Automatic cleanup is intentionally avoided. Settings offers explicit cleanup of 
 | Path | Purpose |
 | --- | --- |
 | `src/` | Vanilla TypeScript interface and CSS |
+| `src/palettes.ts` | Shared colors for the window, appearance previews and article |
 | `src-tauri/src/lib.rs` | Native commands, menus, dialogs, and task coordination |
 | `src-tauri/src/db.rs` | SQLite schema, search, undo, OPML, backup/restore |
 | `src-tauri/src/feed.rs` | Feed transport/discovery, parsing, extraction, image caching |

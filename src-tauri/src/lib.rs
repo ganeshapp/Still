@@ -471,7 +471,11 @@ async fn cleanup_cache(state: State<'_, AppState>, days: i64) -> Result<usize, S
 #[tauri::command]
 async fn open_external(url: String) -> Result<(), String> {
     let parsed = url::Url::parse(&url).map_err(|_| "That link is not a valid URL.".to_string())?;
-    if !["http", "https"].contains(&parsed.scheme()) || parsed.host_str().is_none() {
+    if !["http", "https"].contains(&parsed.scheme())
+        || parsed.host_str().is_none()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+    {
         return Err("Only web links can be opened.".into());
     }
     tauri::async_runtime::spawn_blocking(move || open::that(parsed.as_str()))

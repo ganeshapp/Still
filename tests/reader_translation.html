@@ -34,7 +34,7 @@
     try {
       const { Reader, articleTexts } = await import("../dist/reader.js");
       const article = {
-        id: 1, feed_id: 1, feed_title: "技术周刊", author: "Lin", title: "离线阅读",
+        id: 1, feed_id: 1, url: "https://example.org/article", feed_title: "技术周刊", author: "Lin", title: "离线阅读",
         published_at: "2026-11-01", reading_progress: 0, content: "<p>简短摘要。</p>",
         full_content: [
           '<h2 id="heading">今天的工具</h2>',
@@ -67,7 +67,8 @@
           "An article paragraph rendered in another language, with a longer translated line of text. " + i]),
       ]);
       const view = mode => ({ mode, values, target: "en" });
-      const reader = new Reader(frameContainer, {onProgress() {},onLink() {},onKey() {}});
+      const opened = [];
+      const reader = new Reader(frameContainer, {onProgress() {},onLink(url) { opened.push(url); },onKey() {}});
       const frame = frameContainer.querySelector("iframe");
       document.documentElement.dataset.theme = new URLSearchParams(location.search).get("theme") || "light";
       const doc = () => frame.contentDocument;
@@ -116,7 +117,8 @@
       check("Block and inline structure survive", text("blockquote em") === "The author said." &&
         text("tr td") === "Cell" && text("figcaption") === "A local image." && text("#bare") === "First line.Second line.Third line.", text("#bare"));
       check("Protected literal content remains unmodified", text("pre")?.includes("不要翻译") && text("[translate=no]") === "保留原文");
-      check("Reader remains sandboxed", !frame.sandbox.contains("allow-scripts") &&
+      check("Reader remains sandboxed", frame.hasAttribute("sandbox") && frame.sandbox.contains("allow-same-origin") &&
+        [...frame.sandbox].every(flag => ["allow-scripts", "allow-same-origin"].includes(flag)) &&
         !page.querySelector("img[src]") && page.querySelector("meta[http-equiv]").content.includes("script-src 'none'"));
       reader.render(article, settings, true, true, view("bilingual"));
       await layout();
@@ -125,6 +127,10 @@
       check("Bilingual heading, link, and media parity", text("header h1 .still-parallel") === "Reading offline" &&
         page.querySelectorAll("#guide").length === 1 && page.querySelectorAll("#linked a").length === 2 &&
         page.querySelectorAll("figure img").length === 1 && page.querySelectorAll(".still-math-display").length === 1);
+      const copy = page.querySelector("#linked .still-parallel a");
+      copy.click();
+      check("Bilingual copy activates exactly one original URL",
+        opened.length === 1 && opened[0] === "https://example.org/guide", opened);
       check("Nested blocks use separate rows", page.querySelectorAll("#bare .still-parallel").length === 3);
       check("Missing results do not duplicate untranslated text", !page.querySelector("[translate=no] .still-parallel") &&
         !Array.from(page.querySelectorAll(".still-parallel")).some(el => el.textContent.includes("尚未翻译。")));
